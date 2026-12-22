@@ -103,14 +103,14 @@ public class GooseBrainTest {
     @Before
     public void setUp() {
         primary = new FakeBackend("primary");
-        primary.response = "{\"say\": \"hola desde el modelo\", \"action\": \"DANCE\"}";
+        primary.response = "{\"say\": \"hello from the model\", \"action\": \"DANCE\"}";
         fallback = new FakeBackend("fallback");
         fallback.response = "honk";
         memory = new BrainMemory(new File(folder.getRoot(), "memory.json"));
         recorder = new Recorder();
         nowMs = 1_000_000L;
 
-        brain = new GooseBrain(primary, fallback, new PromptBuilder("español"), memory,
+        brain = new GooseBrain(primary, fallback, new PromptBuilder("English"), memory,
                 Runnable::run, () -> nowMs);
         brain.setListener(recorder);
     }
@@ -120,7 +120,7 @@ public class GooseBrainTest {
         assertTrue(brain.think(PET, IDLE));
 
         assertEquals(1, recorder.intents.size());
-        assertEquals("hola desde el modelo", recorder.intents.get(0).say);
+        assertEquals("hello from the model", recorder.intents.get(0).say);
         assertEquals(BrainAction.DANCE, recorder.intents.get(0).action);
         assertEquals("primary", recorder.backendIds.get(0));
         assertEquals(0, fallback.generateCount);
@@ -152,7 +152,7 @@ public class GooseBrainTest {
 
     @Test
     public void copiedToneExample_losesTheSpeechButKeepsTheAction() {
-        primary.response = "{\"say\": \"¿Eso que tenés es pan? Compartí.\", "
+        primary.response = "{\"say\": \"Is that bread you have? Share.\", "
                 + "\"mood\": \"HUNGRY\", \"action\": \"HONK\"}";
 
         brain.think(PET, PETTED);
@@ -165,7 +165,7 @@ public class GooseBrainTest {
 
     @Test
     public void copiedToneExampleWithNothingElse_fallsBack() {
-        primary.response = "{\"say\": \"Todos duermen. Momento perfecto para el caos.\"}";
+        primary.response = "{\"say\": \"Everyone is asleep. Prime time for chaos.\"}";
 
         brain.think(PET, PETTED);
 
@@ -219,7 +219,7 @@ public class GooseBrainTest {
     public void userInitiatedTriggers_bypassTheInterval() {
         assertTrue(brain.think(PET, IDLE));
         assertTrue(brain.think(PET, PETTED));
-        assertTrue(brain.think(PET, new BrainTrigger(BrainTrigger.Kind.CHAT, "hola")));
+        assertTrue(brain.think(PET, new BrainTrigger(BrainTrigger.Kind.CHAT, "hello")));
 
         assertEquals(3, primary.generateCount);
     }
@@ -238,7 +238,7 @@ public class GooseBrainTest {
         assertTrue(brain.isThinking());
         assertFalse(brain.think(PET, PETTED));
 
-        primary.heldCallback.onDone("{\"say\": \"listo\"}");
+        primary.heldCallback.onDone("{\"say\": \"ready\"}");
 
         assertFalse(brain.isThinking());
         assertEquals(1, recorder.intents.size());
@@ -251,7 +251,7 @@ public class GooseBrainTest {
         brain.think(PET, PETTED);
 
         brain.cancel();
-        primary.heldCallback.onDone("{\"say\": \"tarde\"}");
+        primary.heldCallback.onDone("{\"say\": \"late\"}");
 
         assertTrue(recorder.intents.isEmpty());
         assertEquals(1, primary.cancelCount);
@@ -291,18 +291,18 @@ public class GooseBrainTest {
 
     @Test
     public void rememberField_isStoredWhenTheHumanSaidSomething() {
-        primary.response = "{\"say\": \"ok\", \"remember\": \"Mi humano se llama Pedro\"}";
+        primary.response = "{\"say\": \"ok\", \"remember\": \"My human is named Pedro\"}";
 
-        brain.think(PET, new BrainTrigger(BrainTrigger.Kind.CHAT, "me llamo Pedro"));
+        brain.think(PET, new BrainTrigger(BrainTrigger.Kind.CHAT, "my name is Pedro"));
 
         assertEquals(1, memory.getFacts().size());
-        assertEquals("Mi humano se llama Pedro", memory.getFacts().get(0));
+        assertEquals("My human is named Pedro", memory.getFacts().get(0));
         assertTrue(recorder.intents.get(0).hasMemory());
     }
 
     @Test
     public void rememberField_isDroppedOutsideOfChat() {
-        primary.response = "{\"say\": \"ok\", \"remember\": \"hoy es miércoles\"}";
+        primary.response = "{\"say\": \"ok\", \"remember\": \"today is Wednesday\"}";
 
         brain.think(PET, PETTED);
         brain.think(PET, IDLE);
@@ -313,17 +313,17 @@ public class GooseBrainTest {
 
     @Test
     public void memories_areSentInTheNextPrompt() {
-        memory.remember("Le gusta el mate");
+        memory.remember("Likes mate tea");
 
         brain.think(PET, PETTED);
 
-        assertTrue(primary.lastRequest.userPrompt.contains("Le gusta el mate"));
+        assertTrue(primary.lastRequest.userPrompt.contains("Likes mate tea"));
     }
 
     @Test
     public void diary_allowsLongerTextThanAThought() {
         StringBuilder longText = new StringBuilder();
-        for (int i = 0; i < 25; i++) longText.append("palabra ");
+        for (int i = 0; i < 25; i++) longText.append("word ");
         String text = longText.toString().trim();
         primary.response = "{\"say\": \"" + text + "\"}";
 
@@ -335,7 +335,7 @@ public class GooseBrainTest {
     @Test
     public void setPrimary_releasesThePreviousBackend() {
         FakeBackend replacement = new FakeBackend("replacement");
-        replacement.response = "{\"say\": \"nuevo\"}";
+        replacement.response = "{\"say\": \"new\"}";
 
         brain.setPrimary(replacement);
         brain.think(PET, PETTED);
@@ -346,7 +346,7 @@ public class GooseBrainTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void fallbackIsMandatory() {
-        new GooseBrain(primary, null, new PromptBuilder("español"), memory,
+        new GooseBrain(primary, null, new PromptBuilder("English"), memory,
                 Runnable::run, () -> nowMs);
     }
 }
