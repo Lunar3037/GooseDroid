@@ -137,12 +137,13 @@ public class GoosePhrasesTest {
     }
 
     @Test
-    public void parseLanguage_unset_usesSpanishDefault() {
-        assertEquals(Language.SPANISH, GoosePhrases.DEFAULT_LANGUAGE);
-        assertEquals(Language.SPANISH, GoosePhrases.parseLanguage(null));
-        assertEquals(Language.SPANISH, GoosePhrases.parseLanguage(""));
-        assertEquals(Language.SPANISH, GoosePhrases.parseLanguage("   "));
+    public void parseLanguage_unset_usesEnglishDefault() {
+        assertEquals(Language.ENGLISH, GoosePhrases.DEFAULT_LANGUAGE);
+        assertEquals(Language.ENGLISH, GoosePhrases.parseLanguage(null));
+        assertEquals(Language.ENGLISH, GoosePhrases.parseLanguage(""));
+        assertEquals(Language.ENGLISH, GoosePhrases.parseLanguage("   "));
     }
+
 
     @Test
     public void parseLanguage_ignoresDefaultLocale() {
