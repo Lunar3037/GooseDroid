@@ -25,10 +25,10 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Une el cerebro con el juego: arma la foto del estado, decide cuándo disparar
- * cada tipo de pensamiento y traduce las intenciones en cosas que el ganso hace.
+ * Connects the brain to the game: builds the state snapshot, decides when to
+ * trigger each thought, and translates intents into goose actions.
  *
- * Todos los métodos se llaman desde el hilo principal.
+ * All methods are called from the main thread.
  */
 public final class BrainController {
     private static final String TAG = "BrainController";
@@ -36,7 +36,7 @@ public final class BrainController {
     private static final String DIARY_DATE_FORMAT = "yyyy-MM-dd";
 
     private static final int MAX_RECENT_EVENTS = 8;
-    /** Con plantillas pensar es gratis: se mantiene el ritmo original del juego. */
+    /** Thinking is free with templates: keep the original game rhythm. */
     private static final long TEMPLATE_MIN_INTERVAL_MS = 6_000L;
     private static final float SLOW_CHECK_INTERVAL_SECONDS = 30f;
     private static final long NEED_ALERT_COOLDOWN_MS = 10 * 60_000L;
@@ -46,7 +46,7 @@ public final class BrainController {
     private static final float CRITICAL_HAPPINESS = 10f;
     private static final float CRITICAL_HYGIENE = 15f;
 
-    /** Para pantallas que quieren ver lo que el ganso contesta (chat, prueba). */
+    /** For screens that want to observe what the goose replies (chat, test). */
     public interface ReplyListener {
         void onReply(BrainIntent intent, String backendId);
 
@@ -69,7 +69,7 @@ public final class BrainController {
     private BrainController() {
     }
 
-    // ============== CICLO DE VIDA ==============
+    // ============== LIFECYCLE ==============
 
     public static void start(Context context) {
         ensureInitialized(context);
@@ -89,7 +89,7 @@ public final class BrainController {
         recentEvents.clear();
     }
 
-    /** Vuelve a leer la configuración; llamar después de cambiarla. */
+    /** Re-reads configuration; call after changing settings. */
     public static void reloadConfig(Context context) {
         ensureInitialized(context);
         if (brain == null) {
@@ -126,7 +126,7 @@ public final class BrainController {
     }
 
     private static void rebuildBrain() {
-        // El idioma pudo cambiar: la voz se vuelve a crear con el próximo uso
+        // Language may have changed: voice will be recreated on next use
         releaseVoice();
         GooseLLM.setLanguage(config.getLanguage());
         LlmBackend primary = BackendCatalog.create(appContext, config);
@@ -136,7 +136,7 @@ public final class BrainController {
                 memory, mainHandler::post, android.os.SystemClock::elapsedRealtime);
         brain.setMinIntervalMs(primary == null
                 ? TEMPLATE_MIN_INTERVAL_MS : config.getIntervalSeconds() * 1000L);
-        Log.i(TAG, "Cerebro: " + (primary != null ? primary.getId() : TemplateBackend.ID));
+        Log.i(TAG, "Brain: " + (primary != null ? primary.getId() : TemplateBackend.ID));
         brain.setListener(new GooseBrain.Listener() {
             @Override
             public void onIntent(BrainIntent intent, BrainTrigger trigger, String backendId) {
@@ -145,7 +145,7 @@ public final class BrainController {
 
             @Override
             public void onBackendError(LlmException error, String backendId) {
-                Log.w(TAG, "Backend " + backendId + " falló ("
+                Log.w(TAG, "Backend " + backendId + " failed ("
                         + error.getKind() + "): " + error.getMessage());
                 if (replyListener != null) {
                     replyListener.onError(error, backendId);
@@ -154,7 +154,7 @@ public final class BrainController {
         });
     }
 
-    /** Las plantillas del juego original, como respaldo. */
+    /** Original game templates as fallback. */
     private static String templatePhrase(String tag) {
         final String[] result = new String[1];
         GooseLLM.ThoughtCallback capture = thought -> result[0] = thought;
@@ -171,8 +171,8 @@ public final class BrainController {
             GooseLLM.generateResponse("hello", capture);
         } else if (BrainTrigger.Kind.DIARY.name().equals(tag)
                 || BrainTrigger.Kind.NOTE.name().equals(tag)) {
-            // Un diario o una nota hechos con una frase suelta no aportan nada: el
-            // diario no se escribe y la nota queda con uno de los textos incluidos
+            // A diary entry or note made from a random phrase adds nothing:
+            // skip diary and let notes use one of the built-in texts
             return null;
         } else {
             GooseLLM.generateThought(appContext, capture);
@@ -180,7 +180,7 @@ public final class BrainController {
         return result[0];
     }
 
-    // ============== ENTRADAS ==============
+    // ============== INPUTS ==============
 
     public static BrainMemory getMemory(Context context) {
         ensureInitialized(context);
@@ -192,8 +192,8 @@ public final class BrainController {
     }
 
     /**
-     * El ganso fue a buscar una nota: si piensa con un modelo, que la escriba él.
-     * Con plantillas se usa una de las notas incluidas.
+     * The goose went to fetch a note: if thinking with a model, let it write it.
+     * With templates, one of the built-in notes is used.
      */
     public static void requestNote() {
         if (brain == null || TemplateBackend.ID.equals(brain.getActiveBackendId())) return;
@@ -208,7 +208,7 @@ public final class BrainController {
         return brain != null ? brain.getActiveBackendId() : TemplateBackend.ID;
     }
 
-    /** Anota algo que pasó, para que el ganso lo tenga presente al pensar. */
+    /** Records something that happened so the goose keeps it in mind. */
     public static void recordEvent(String description) {
         if (description == null || description.trim().isEmpty()) return;
         recentEvents.add(description.trim());
@@ -218,9 +218,9 @@ public final class BrainController {
     }
 
     /**
-     * Pensamiento pedido por el juego. Solo con el ganso en pantalla.
+     * Thought requested by the game. Only runs while the goose is on screen.
      *
-     * @return true si el ganso empezó a pensar
+     * @return true if the goose started thinking
      */
     public static boolean requestThought(BrainTrigger.Kind kind, String detail) {
         if (brain == null || !TheGoose.isRunning()) return false;
@@ -229,15 +229,14 @@ public final class BrainController {
     }
 
     /**
-     * Pensamiento pedido desde una pantalla de la app. Funciona aunque el ganso
-     * no esté en pantalla.
+     * Thought requested from an app screen. Works even if the goose isn't on screen.
      *
-     * @return true si el ganso empezó a pensar
+     * @return true if the goose started thinking
      */
     public static boolean think(Context context, BrainTrigger.Kind kind, String detail) {
         ensureBrain(context);
         if (kind == BrainTrigger.Kind.CHAT) {
-            recordEvent("tu humano te escribió: " + detail);
+            recordEvent("your human wrote to you: " + detail);
         }
         return brain.think(buildSnapshot(), new BrainTrigger(kind, detail));
     }
@@ -245,7 +244,7 @@ public final class BrainController {
     private static void ensureBrain(Context context) {
         ensureInitialized(context);
         if (brain != null) return;
-        // Sin el ganso en pantalla nadie cargó todavía el estado de la mascota
+        // Without the goose on screen, nobody has loaded pet state yet
         com.skyvanguard.goozy.PetRepository.ensureLoaded(appContext);
         GooseEvolution.init(appContext);
         GooseLLM.initialize(appContext);
@@ -256,29 +255,29 @@ public final class BrainController {
     private static void recordTriggerAsEvent(BrainTrigger.Kind kind) {
         switch (kind) {
             case PETTED:
-                recordEvent("tu humano te acarició");
+                recordEvent("your human petted you");
                 break;
             case FED:
-                recordEvent("tu humano te dio de comer");
+                recordEvent("your human fed you");
                 break;
             case PLAYED:
-                recordEvent("jugaste con tu humano");
+                recordEvent("you played with your human");
                 break;
             case DRAGGED:
-                recordEvent("tu humano te arrastró por la pantalla");
+                recordEvent("your human dragged you across the screen");
                 break;
             case CLEANED:
-                recordEvent("tu humano te bañó");
+                recordEvent("your human bathed you");
                 break;
             case HEALED:
-                recordEvent("tu humano te dio un remedio");
+                recordEvent("your human gave you medicine");
                 break;
             default:
                 break;
         }
     }
 
-    /** Chequeos lentos: necesidades críticas, sueño y diario. */
+    /** Slow checks: critical needs, sleep, and diary. */
     public static void onTick(float deltaTime) {
         if (brain == null) return;
         slowCheckTimer += deltaTime;
@@ -304,15 +303,15 @@ public final class BrainController {
         PetNeeds needs = PetNeeds.get();
         String detail = null;
         if (needs.hunger > CRITICAL_HUNGER) {
-            detail = "hambre";
+            detail = "hunger";
         } else if (needs.energy < CRITICAL_ENERGY) {
-            detail = "cansancio";
+            detail = "exhaustion";
         } else if (needs.happiness < CRITICAL_HAPPINESS) {
-            detail = "tristeza";
+            detail = "sadness";
         } else if (needs.isSick()) {
-            detail = "enfermedad";
+            detail = "illness";
         } else if (needs.hygiene < CRITICAL_HYGIENE) {
-            detail = "suciedad";
+            detail = "dirtiness";
         }
         if (detail != null && requestThought(BrainTrigger.Kind.NEED_CRITICAL, detail)) {
             lastNeedAlertMs = now;
@@ -330,14 +329,14 @@ public final class BrainController {
         return new SimpleDateFormat(DIARY_DATE_FORMAT, Locale.ROOT).format(new Date());
     }
 
-    // ============== FOTO DEL ESTADO ==============
+    // ============== STATE SNAPSHOT ==============
 
     static PetSnapshot buildSnapshot() {
         PetNeeds needs = PetNeeds.get();
         PetPersonality personality = PetPersonality.get();
         Calendar now = Calendar.getInstance();
         String dayName = now.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG,
-                new Locale("es"));
+                Locale.ENGLISH);
 
         return PetSnapshot.builder()
                 .petName(PetAppearance.get().petName)
@@ -359,33 +358,33 @@ public final class BrainController {
         if (taskName == null || taskName.isEmpty()) return "";
         switch (taskName) {
             case "Wander":
-                return "paseando";
+                return "wandering around";
             case "Sleeping":
-                return "durmiendo";
+                return "sleeping";
             case "Eating":
-                return "comiendo";
+                return "eating";
             case "Playing":
-                return "jugando";
+                return "playing";
             case "Sad":
-                return "triste en un rincón";
+                return "sulking in a corner";
             case "Happy":
-                return "festejando";
+                return "celebrating";
             case "Seeking":
-                return "buscando a tu humano";
+                return "looking for your human";
             case "MudDash":
-                return "dejando huellas de barro";
+                return "leaving muddy footprints";
             case "FetchNote":
-                return "yendo a buscar una nota para tu humano";
+                return "fetching a note for your human";
             case "BeingPetted":
-                return "recibiendo caricias";
+                return "getting petted";
             case "BeingDragged":
-                return "en el aire, agarrado por tu humano";
+                return "dangling in the air, grabbed by your human";
             default:
-                return "haciendo de las tuyas";
+                return "getting into mischief";
         }
     }
 
-    // ============== SALIDAS ==============
+    // ============== OUTPUTS ==============
 
     private static void applyIntent(BrainIntent intent, BrainTrigger trigger, String backendId) {
         Log.d(TAG, "[" + backendId + "] " + trigger.kind + " -> say=\"" + intent.say
@@ -404,7 +403,7 @@ public final class BrainController {
         if (trigger.kind == BrainTrigger.Kind.DIARY) {
             if (intent.hasSpeech()) {
                 memory.writeDiary(today(), intent.say);
-                TheGoose.setThought("*escribe en su diario*");
+                TheGoose.setThought("*writes in diary*");
             }
             return;
         }
@@ -417,13 +416,12 @@ public final class BrainController {
 
         if (intent.hasSpeech()) {
             TheGoose.setThought(intent.say);
-            recordEvent("dijiste: " + intent.say);
+            recordEvent("you said: " + intent.say);
         } else {
             TheGoose.showEmoji(emojiFor(intent.mood));
         }
 
-        // Los modelos chicos repiten la misma acción: una tercera vez seguida no
-        // se ejecuta
+        // Small models repeat the same action: skip a third time in a row
         BrainAction action = intent.action;
         boolean isThirdInARow = action != BrainAction.NONE
                 && action == lastAction && action == secondLastAction;
@@ -448,7 +446,7 @@ public final class BrainController {
             case SLEEPY:
                 return "zzz";
             case HUNGRY:
-                return "pan?";
+                return "bread?";
             case SAD:
                 return ":(";
             case ANGRY:
